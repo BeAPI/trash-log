@@ -151,30 +151,36 @@ class Helpers {
 	 * @param string $option_name The option name.
 	 * @return string Formatted size in human readable format, or empty string if option doesn't exist.
 	 */
-	public static function get_option_size( string $option_name ): string {
+	public static function get_network_option_size( string $option_name ): string {
 		if ( empty( $option_name ) ) {
 			return '';
 		}
 
 		global $wpdb;
 
-		$option_value = $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT option_value FROM {$wpdb->options} WHERE option_name = %s",
-				$option_name
-			)
-		);
+		if ( is_multisite() ) {
+			$value = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT meta_value FROM {$wpdb->sitemeta} WHERE meta_key = %s AND site_id = %d",
+					$option_name,
+					get_current_network_id()
+				)
+			);
+		} else {
+			$value = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT option_value FROM {$wpdb->options} WHERE option_name = %s",
+					$option_name
+				)
+			);
+		}
 
-		if ( empty( $option_value ) ) {
+		if ( empty( $value ) ) {
 			return '';
 		}
 
-		$size = strlen( $option_value );
+		$size = strlen( $value );
 
-		if ( $size <= 0 ) {
-			return '';
-		}
-
-		return size_format( $size, 1 );
+		return $size > 0 ? size_format( $size, 1 ) : '';
 	}
 }
