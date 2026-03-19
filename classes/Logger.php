@@ -158,14 +158,14 @@ class Logger {
 			'timestamp'        => time(),
 		];
 
-		$entries = get_option( self::OPTION_NAME, [] );
+		$entries = get_network_option( null, self::OPTION_NAME, [] );
 		if ( ! is_array( $entries ) ) {
 			$entries = [];
 		}
 
 		$entries[] = $log_entry;
 
-		update_option( self::OPTION_NAME, $entries, false );
+		update_network_option( null, self::OPTION_NAME, $entries );
 
 		// Mark as logged to avoid duplicates from multiple hooks.
 		set_transient( 'trash_log_logged_' . $post_id, true, 60 );
@@ -207,7 +207,7 @@ class Logger {
 	 * @return array Array of log entries.
 	 */
 	public function get_entries(): array {
-		$entries = get_option( self::OPTION_NAME, [] );
+		$entries = get_network_option( null, self::OPTION_NAME, [] );
 		if ( ! is_array( $entries ) ) {
 			return [];
 		}
@@ -223,7 +223,7 @@ class Logger {
 	 * @return bool True on success, false on failure.
 	 */
 	public function clear_entries(): bool {
-		return delete_option( self::OPTION_NAME );
+		return delete_network_option( null, self::OPTION_NAME );
 	}
 
 	/**
@@ -234,7 +234,7 @@ class Logger {
 	 * @return string Formatted size in human readable format.
 	 */
 	public function get_database_size(): string {
-		return Helpers::get_option_size( self::OPTION_NAME );
+		return Helpers::get_network_option_size( self::OPTION_NAME );
 	}
 
 	/**
