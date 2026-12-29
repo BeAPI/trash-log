@@ -1,6 +1,6 @@
 # Trash Log for WordPress
 
-**Version:** 1.0.0
+**Version:** 1.1.1
 
 **Author:** Be API Technical team
 
@@ -74,7 +74,7 @@ On the **Trash Log** page, you can:
 
 * The plugin uses WordPress hooks to intercept deletions:
   * `wp_trash_post` hook for posts, pages, and custom post types (fires before post is moved to trash).
-  * `delete_attachment` hook for media files.
+  * `wp_trash_post` hook for media files moved to trash, `delete_attachment` hook for media files deleted directly.
 * Whenever a post, page, or media is sent to trash, the plugin automatically logs:
   * The contributor name who performed the action.
   * The deleted item title.
