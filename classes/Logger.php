@@ -22,6 +22,22 @@ class Logger {
 	private const OPTION_NAME = 'trash_log_entries';
 
 	/**
+	 * Meta key storing the user who requested a postponed media removal.
+	 *
+	 * @since 1.1.1
+	 * @var string
+	 */
+	private const REQUESTER_META_KEY = '_trash_log_requester_id';
+
+	/**
+	 * Hook of the scheduled task running a postponed Mediapapa replacement.
+	 *
+	 * @since 1.1.1
+	 * @var string
+	 */
+	private const POSTPONED_REPLACEMENT_HOOK = 'mpp_replace';
+
+	/**
 	 * Initialize the logger.
 	 *
 	 * @since 1.0.0
@@ -34,6 +50,46 @@ class Logger {
 
 		// log attachments
 		add_action( 'delete_attachment', [ $this, 'log_deleted_attachment' ], 5, 1 );
+
+		// remember who asked for a media replacement postponed by Mediapapa
+		add_action( 'action_scheduler_stored_action', [ $this, 'remember_replacement_requester' ], 10, 1 );
+	}
+
+	/**
+	 * Remember the user behind a postponed Mediapapa replacement.
+	 *
+	 * Mediapapa postpones the replacement when a content using the media is being edited. The duplicate is
+	 * then removed by a scheduled task, where the current user is either unknown or unrelated to the request.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param int $action_id Action Scheduler action ID.
+	 * @return void
+	 */
+	public function remember_replacement_requester( $action_id ): void {
+		// The task postpones itself again: keep the original requester.
+		if ( doing_action( self::POSTPONED_REPLACEMENT_HOOK ) ) {
+			return;
+		}
+
+		$user_id = get_current_user_id();
+		if ( 0 === $user_id || ! class_exists( '\ActionScheduler' ) ) {
+			return;
+		}
+
+		$action = \ActionScheduler::store()->fetch_action( (string) $action_id );
+		if ( self::POSTPONED_REPLACEMENT_HOOK !== $action->get_hook() ) {
+			return;
+		}
+
+		// The first argument is the media to remove, the second one is the media to keep.
+		$args          = array_values( $action->get_args() );
+		$attachment_id = (int) ( $args[0] ?? 0 );
+		if ( 'attachment' !== get_post_type( $attachment_id ) ) {
+			return;
+		}
+
+		update_post_meta( $attachment_id, self::REQUESTER_META_KEY, $user_id );
 	}
 
 	/**
@@ -56,6 +112,11 @@ class Logger {
 			return;
 		}
 
+		// Already logged when it was moved to trash.
+		if ( 'trash' === $post->post_status ) {
+			return;
+		}
+
 		set_transient( $transient_key, true, 60 );
 
 		// Log the attachment.
@@ -65,6 +126,9 @@ class Logger {
 	/**
 	 * Log post trash (fires before post is moved to trash).
 	 *
+	 * Attachments only go through the trash when MEDIA_TRASH is enabled or when a plugin trashes them
+	 * explicitly. Otherwise, they are logged on deletion.
+	 *
 	 * @since 1.0.0
 	 *
 	 * @param int $post_id Post ID.
@@ -73,11 +137,6 @@ class Logger {
 	public function log_post_trash( int $post_id ): void {
 		$post = get_post( $post_id );
 		if ( ! $post ) {
-			return;
-		}
-
-		// Skip attachments (handled by delete_attachment hook).
-		if ( 'attachment' === $post->post_type ) {
 			return;
 		}
 
@@ -107,6 +166,10 @@ class Logger {
 		// Get contributor name.
 		$user_id          = get_current_user_id();
 		$contributor_name = '';
+		// Action Scheduler may run the task in the session of any logged-in user: only trust the stored requester.
+		if ( doing_action( self::POSTPONED_REPLACEMENT_HOOK ) ) {
+			$user_id = (int) get_post_meta( $post_id, self::REQUESTER_META_KEY, true );
+		}
 		if ( $user_id > 0 ) {
 			$user = get_userdata( $user_id );
 			if ( $user ) {
@@ -166,6 +229,8 @@ class Logger {
 		$entries[] = $log_entry;
 
 		update_network_option( null, self::OPTION_NAME, $entries );
+
+		delete_post_meta( $post_id, self::REQUESTER_META_KEY );
 
 		// Mark as logged to avoid duplicates from multiple hooks.
 		set_transient( 'trash_log_logged_' . $post_id, true, 60 );
