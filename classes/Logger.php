@@ -30,6 +30,14 @@ class Logger {
 	private const REQUESTER_META_KEY = '_trash_log_requester_id';
 
 	/**
+	 * Hook of the scheduled task running a postponed Mediapapa replacement.
+	 *
+	 * @since 1.1.1
+	 * @var string
+	 */
+	private const POSTPONED_REPLACEMENT_HOOK = 'mpp_replace';
+
+	/**
 	 * Initialize the logger.
 	 *
 	 * @since 1.0.0
@@ -51,7 +59,7 @@ class Logger {
 	 * Remember the user behind a postponed Mediapapa replacement.
 	 *
 	 * Mediapapa postpones the replacement when a content using the media is being edited. The duplicate is
-	 * then removed by a scheduled task, where the current user is unknown.
+	 * then removed by a scheduled task, where the current user is either unknown or unrelated to the request.
 	 *
 	 * @since 1.1.1
 	 *
@@ -59,13 +67,18 @@ class Logger {
 	 * @return void
 	 */
 	public function remember_replacement_requester( $action_id ): void {
+		// The task postpones itself again: keep the original requester.
+		if ( doing_action( self::POSTPONED_REPLACEMENT_HOOK ) ) {
+			return;
+		}
+
 		$user_id = get_current_user_id();
 		if ( 0 === $user_id || ! class_exists( '\ActionScheduler' ) ) {
 			return;
 		}
 
 		$action = \ActionScheduler::store()->fetch_action( (string) $action_id );
-		if ( 'mpp_replace' !== $action->get_hook() ) {
+		if ( self::POSTPONED_REPLACEMENT_HOOK !== $action->get_hook() ) {
 			return;
 		}
 
@@ -153,7 +166,8 @@ class Logger {
 		// Get contributor name.
 		$user_id          = get_current_user_id();
 		$contributor_name = '';
-		if ( 0 === $user_id ) {
+		// Action Scheduler may run the task in the session of any logged-in user: only trust the stored requester.
+		if ( doing_action( self::POSTPONED_REPLACEMENT_HOOK ) ) {
 			$user_id = (int) get_post_meta( $post_id, self::REQUESTER_META_KEY, true );
 		}
 		if ( $user_id > 0 ) {
